@@ -185,6 +185,13 @@ func (r *ProjectionReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return r.failDestination(ctx, proj, resolvedVersion, reason, msg)
 	}
 
+	// Sweep any stale owned destination left behind when spec.destination.name
+	// changes. Best-effort: a list error is logged so the next reconcile retries
+	// without blocking the status update for the freshly written destination.
+	if cleanupErr := r.cleanupStaleDestinations(ctx, proj, gvr); cleanupErr != nil {
+		logger.Error(cleanupErr, "cleaning up stale destinations")
+	}
+
 	// Register the dest-side watch on the success path (the failure path
 	// returns above via failDestination, which doesn't register a watch).
 	// Any subsequent manual `kubectl delete` (or stranger overwrite) of

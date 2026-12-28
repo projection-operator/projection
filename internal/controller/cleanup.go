@@ -40,8 +40,7 @@ func (d *ControllerDeps) deleteDestination(ctx context.Context, proj *projection
 		// Proceed with finalizer removal rather than blocking forever.
 		return nil
 	}
-	ns, name := destinationCoords(proj)
-	return d.deleteOneDestination(ctx, proj, gvr, ns, name)
+	return d.deleteAllOwnedDestinations(ctx, proj, gvr)
 }
 
 // deleteOneDestination removes a single destination if it's owned by this Projection.
@@ -75,13 +74,26 @@ func (d *ControllerDeps) deleteOneDestination(ctx context.Context, proj *project
 // destination, so this is functionally equivalent to deleteOneDestination —
 // but the source-deleted path through handleSourceFetchError still calls
 // it, and keeping the implementation label-driven means it stays correct
-// if a future migration leaves stragglers in unexpected namespaces.
+// if a future migration or destination rename leaves stragglers.
 //
 // Finds destinations via a single cluster-wide List on the destination GVK
 // filtered by the ownedByUIDLabel — O(owned) instead of O(all cluster
 // namespaces). The annotation is still checked as a belt-and-braces
 // ownership guard in case a stranger has manually set the label.
 func (d *ControllerDeps) deleteAllOwnedDestinations(ctx context.Context, proj *projectionv1.Projection, gvr schema.GroupVersionResource) error {
+	return d.deleteOwnedDestinations(ctx, proj, gvr, "", "")
+}
+
+// cleanupStaleDestinations removes any previously owned destination whose
+// namespace or name no longer matches the Projection's current destination
+// coordinates (e.g. after spec.destination.name changes). Best-effort: a
+// list error is logged by the caller so the next reconcile can retry.
+func (d *ControllerDeps) cleanupStaleDestinations(ctx context.Context, proj *projectionv1.Projection, gvr schema.GroupVersionResource) error {
+	keepNS, keepName := destinationCoords(proj)
+	return d.deleteOwnedDestinations(ctx, proj, gvr, keepNS, keepName)
+}
+
+func (d *ControllerDeps) deleteOwnedDestinations(ctx context.Context, proj *projectionv1.Projection, gvr schema.GroupVersionResource, keepNS, keepName string) error {
 	ownerValue := ownerKey(proj)
 
 	owned, err := d.DynamicClient.Resource(gvr).List(ctx, metav1.ListOptions{
@@ -100,6 +112,9 @@ func (d *ControllerDeps) deleteAllOwnedDestinations(ctx context.Context, proj *p
 		// against a malicious or buggy actor copying our label to a
 		// stranger's object and tricking the controller into deleting it.
 		if obj.GetAnnotations()[ownedByAnnotation] != ownerValue {
+			continue
+		}
+		if keepNS != "" && ns == keepNS && name == keepName {
 			continue
 		}
 		if err := d.DynamicClient.Resource(gvr).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
@@ -147,6 +162,7 @@ func (d *ControllerDeps) deleteClusterOwnedDestinations(
 	if err != nil {
 		return fmt.Errorf("listing owned destinations: %w", err)
 	}
+	keepName := clusterDestinationName(cp)
 	var firstErr error
 	for i := range owned.Items {
 		obj := &owned.Items[i]
@@ -156,7 +172,7 @@ func (d *ControllerDeps) deleteClusterOwnedDestinations(
 			continue
 		}
 		if keep != nil {
-			if _, retain := keep[ns]; retain {
+			if _, retain := keep[ns]; retain && name == keepName {
 				continue
 			}
 		}

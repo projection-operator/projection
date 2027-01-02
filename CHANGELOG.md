@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2027-01-02
+
+### Changed
+
+- Built with Go 1.26.12 (v0.3.3 was built with 1.26.10). `go.mod` now requires 1.26.12, and the Dockerfile builder image is pinned to a 1.26.12 digest. ([#198](https://github.com/projection-operator/projection/pull/198))
+- The `gcr.io/distroless/static:nonroot` base image is bumped to a current digest in `Dockerfile` and `Dockerfile.release`. ([#198](https://github.com/projection-operator/projection/pull/198))
+- Dependencies updated: `k8s.io/{api,apiextensions-apiserver,apimachinery,client-go}` 0.37.4, `sigs.k8s.io/controller-runtime` 0.25.3, `github.com/prometheus/common` 0.74.0, `go.opentelemetry.io/otel` 1.48.0, `google.golang.org/grpc` 1.85.0 and `golang.org/x/net` 0.64.0, plus routine dependency and GitHub Actions updates. ([#198](https://github.com/projection-operator/projection/pull/198))
+
+### Security
+
+Resolves the 8 advisories that `govulncheck -mode binary` reports for the v0.3.3 release binary. The same scan of a build with these changes reports none. Some IDs apply to both the standard library and `golang.org/x/net`.
+
+- Go standard library, fixed by Go 1.26.12: GO-2026-6859, GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052.
+- `golang.org/x/net`: GO-2026-7051, GO-2026-7052.
+- `go.opentelemetry.io/otel`: GO-2026-6974, GO-2026-6975.
+
+The OpenTelemetry OTLP trace exporters 1.48.0 also fix GHSA-49pp-h3pg-v763, GHSA-fjhj-hvgg-j937 and GHSA-g3pw-h497-xqr9, which `govulncheck` does not report.
+
 ## [0.3.3] - 2026-11-09
 
 ### Changed
